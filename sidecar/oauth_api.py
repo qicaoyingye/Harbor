@@ -48,6 +48,7 @@ IMPERSONATE = "chrome136"
 TARGET_URLS = {
     "sub2api": os.environ.get("SUB2API_BASE_URL", "https://your-sub2api.example.com"),
     "cpa": os.environ.get("CPA_BASE_URL", "https://your-cpa.example.com"),
+    "cpr": os.environ.get("CPR_BASE_URL", "https://your-cpr.example.com"),
 }
 
 SESSIONS = {}
@@ -80,6 +81,11 @@ def log_since(n):
 def iso_now(offset_seconds=0):
     dt = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=offset_seconds)
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def normalize_export_target(value):
+    value = str(value or "").strip().lower()
+    return value if value in ("sub2api", "cpa", "cpr") else "sub2api"
 
 
 DEFAULT_EXPORT_SETTINGS = {
@@ -412,7 +418,7 @@ def cleanup_sessions():
 
 def create_oauth_session(account_id, email, target="sub2api"):
     cleanup_sessions()
-    target = "cpa" if str(target).lower() == "cpa" else "sub2api"
+    target = normalize_export_target(target)
     verifier, challenge = make_pkce()
     state = secrets.token_urlsafe(24)
     session_id = secrets.token_hex(16)
@@ -2234,7 +2240,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/oauth/auth-url":
             aid = body.get("account_id")
-            target = "cpa" if str(body.get("target") or "").lower() == "cpa" else "sub2api"
+            target = normalize_export_target(body.get("target"))
             detail = None
             email = str(body.get("email") or "").strip()
             if aid is not None and str(aid).isdigit():
@@ -2271,7 +2277,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json({"ok": False, "error": "state 校验不匹配，请确认使用了当前生成的授权链接"}, 400)
 
             aid = body.get("account_id") or sess.get("account_id") or 0
-            target = "cpa" if str(body.get("target") or sess.get("target") or "").lower() == "cpa" else "sub2api"
+            target = normalize_export_target(body.get("target") or sess.get("target"))
 
             ok_ex, tok_or_err = exchange_code_for_tokens(code, sess["code_verifier"])
             if not ok_ex:
@@ -2335,7 +2341,7 @@ class Handler(BaseHTTPRequestHandler):
             aid = body.get("account_id")
             if aid is None or not str(aid).isdigit():
                 return self._send_json({"ok": False, "error": "缺少有效的 account_id"}, 400)
-            target = "cpa" if str(body.get("target") or "").lower() == "cpa" else "sub2api"
+            target = normalize_export_target(body.get("target"))
             session_id = str(body.get("session_id") or "").strip()
             res = run_auto_login(int(aid), target=target, session_id=session_id)
             return self._send_json(res, 200 if res.get("ok") else 400)
